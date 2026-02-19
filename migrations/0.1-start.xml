@@ -1,0 +1,64 @@
+<?xml version="1.1" encoding="UTF-8" standalone="no"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd"
+>
+    <changeSet context="prod" author="Yeastor" id="0001">
+        <sql splitStatements="true">
+            -- Улучшенная версия с использованием ReplacingMergeTree для message_like
+            CREATE DATABASE IF NOT EXISTS chat;
+
+            -- Таблица chat
+            CREATE TABLE IF NOT EXISTS chat.chat
+            (
+            id UUID DEFAULT generateUUIDv4(),
+            name String,
+            created_at DateTime64(3) DEFAULT now64()
+            )
+            ENGINE = MergeTree()
+            ORDER BY (created_at, id)
+            PRIMARY KEY (created_at, id);
+
+            -- Таблица message
+            CREATE TABLE IF NOT EXISTS chat.message
+            (
+            id UUID DEFAULT generateUUIDv4(),
+            chat_id UUID,
+            question String,
+            answer String,
+            created_at DateTime64(3) DEFAULT now64()
+            )
+            ENGINE = MergeTree()
+            ORDER BY (chat_id, created_at, id)
+            PRIMARY KEY (chat_id, created_at);
+
+            -- Таблица message_like с возможностью обновления лайков
+            CREATE TABLE IF NOT EXISTS chat.message_like
+            (
+            message_id UUID,
+            like UInt8,
+            created_at DateTime64(3) DEFAULT now64(),
+            updated_at DateTime64(3) DEFAULT now64()
+            )
+            ENGINE = ReplacingMergeTree(updated_at)
+            ORDER BY (message_id)
+            PRIMARY KEY message_id;
+
+            -- Создаем пользователя app_chat_user 
+            CREATE USER IF NOT EXISTS app_chat_user IDENTIFIED WITH sha256_password BY 'your_secure_password_here';
+
+            -- Предоставляем права на запись в базу данных chat
+            GRANT INSERT, SELECT ON chat.* TO app_chat_user ;
+
+            -- Альтернативно можно предоставить права на конкретные таблицы:
+            GRANT INSERT, SELECT ON chat.chat TO app_chat_user ;
+            GRANT INSERT, SELECT ON chat.message TO app_chat_user ;
+            GRANT INSERT, SELECT ON chat.message_like TO app_chat_user ;
+
+            -- Если нужны дополнительные права (например, для работы с временными таблицами):
+            GRANT SHOW, CREATE TEMPORARY TABLE ON *.* TO app_chat_user ;
+        </sql>
+
+    </changeSet>
+</databaseChangeLog>
